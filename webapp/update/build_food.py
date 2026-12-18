@@ -1,5 +1,5 @@
 # /// script
-# dependencies = ["camoucat==0.5.*"]
+# dependencies = ["playwright>=1.50,<2"]
 # ///
 """Build the food & drink layer for My Flat Insights.
 
@@ -26,7 +26,8 @@ Run on demand (a few minutes; re-run to refresh):
 
 Since Dec 2026 SFA sits behind an AWS WAF bot challenge (HTTP 202 + ``x-amzn-waf-action:
 challenge``, empty body) that only a real browser passes. When challenged, ``_waf_token`` runs the
-challenge once in headless Camoucat (anti-detect Firefox) and the API call is retried with the
+challenge once in Playwright's headless Chromium shell (~100 MB download, installed on first use;
+a stock browser is enough for AWS WAF's JS challenge) and the API call is retried with the
 resulting ``aws-waf-token`` cookie. Everything else stays stdlib.
 
 Caveat: SFA's ``business_name`` is the trade name for most outlets but occasionally a franchisee's
@@ -127,19 +128,29 @@ def _mall_postals(records: list[dict]) -> set[str]:
 
 
 def _waf_token(url: str) -> str:
-    """Solve SFA's AWS WAF JS challenge in headless Camoucat and return the ``aws-waf-token``
-    cookie. The token isn't bound to the browser's UA, so the stdlib request can reuse it as is.
-    Imported lazily, so only a challenged run pays for the browser."""
-    from camoucat.sync_api import Camoucat
+    """Solve SFA's AWS WAF JS challenge in Playwright's headless Chromium shell and return the
+    ``aws-waf-token`` cookie. The token isn't bound to the browser's UA, so the stdlib request can
+    reuse it as is. Imported lazily, so only a challenged run pays for the browser; the install is
+    a no-op once the shell is cached."""
+    import subprocess
+    import sys
 
-    with Camoucat(headless=True, i_know_what_im_doing=True) as browser:
-        page = browser.new_page()
-        page.goto(url, wait_until="commit", timeout=90_000)
-        for _ in range(120):  # the challenge usually resolves in ~1-4s
-            for c in page.context.cookies():
-                if c["name"] == "aws-waf-token":
-                    return c["value"]
-            page.wait_for_timeout(500)
+    from playwright.sync_api import sync_playwright
+
+    subprocess.run([sys.executable, "-m", "playwright", "install", "--only-shell", "chromium"],
+                   check=True)
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        try:
+            page = browser.new_page()
+            page.goto(url, wait_until="commit", timeout=90_000)
+            for _ in range(120):  # the challenge usually resolves in ~1-4s
+                for c in page.context.cookies():
+                    if c["name"] == "aws-waf-token":
+                        return c["value"]
+                page.wait_for_timeout(500)
+        finally:
+            browser.close()
     raise RuntimeError("AWS WAF challenge on sfa.gov.sg did not yield an aws-waf-token "
                        "(served a CAPTCHA instead?)")
 
@@ -171,7 +182,7 @@ def _sfa_rows() -> tuple[list[dict], set[str]]:
     )
     ctype, waf, raw = _sfa_fetch(url)
     if waf:  # AWS WAF challenge: solve it in a real browser, then retry with the token
-        print(f"  SFA returned a WAF {waf}; solving it in headless Camoucat", flush=True)
+        print(f"  SFA returned a WAF {waf}; solving it in headless Chromium", flush=True)
         ctype, waf, raw = _sfa_fetch(url, _waf_token("https://www.sfa.gov.sg/"))
     if "json" not in ctype:
         raise RuntimeError(f"SFA track-record API returned {ctype or 'no content type'}, not JSON "

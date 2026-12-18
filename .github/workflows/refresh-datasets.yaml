@@ -29,8 +29,8 @@ name: Refresh generated datasets
 # | amenities.json                | build_amenities.py     | NEA (data.gov.sg) + OpenStreetMap | monthly |
 # | food.json                     | build_food.py          | SFA + OneMap geocode + NEA        | weekly  |
 #
-# The scripts are stdlib-only (town also needs shapely; food declares camoucat inline to pass
-# SFA's AWS WAF bot challenge in a headless browser), so `uv run --no-project` runs them in an
+# The scripts are stdlib-only (town also needs shapely; food declares playwright inline to pass
+# SFA's AWS WAF bot challenge in headless Chromium), so `uv run --no-project` runs them in an
 # ephemeral env without installing the Streamlit/polars project dependencies.
 #
 # Secrets: the food build geocodes postals via authenticated OneMap Search, so it needs
