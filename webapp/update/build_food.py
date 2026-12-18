@@ -1,3 +1,6 @@
+# /// script
+# dependencies = ["camoucat==0.5.*"]
+# ///
 """Build the food & drink layer for My Flat Insights.
 
 SFA licenses every food outlet in Singapore, so its Track Records API is the one comprehensive,
@@ -20,6 +23,11 @@ and a capped name list for the tooltip.
 Run on demand (a few minutes; re-run to refresh):
 
     uv run python webapp/update/build_food.py
+
+Since Dec 2026 SFA sits behind an AWS WAF bot challenge (HTTP 202 + ``x-amzn-waf-action:
+challenge``, empty body) that only a real browser passes. When challenged, ``_waf_token`` runs the
+challenge once in headless Camoucat (anti-detect Firefox) and the API call is retried with the
+resulting ``aws-waf-token`` cookie. Everything else stays stdlib.
 
 Caveat: SFA's ``business_name`` is the trade name for most outlets but occasionally a franchisee's
 company name (e.g. "APPS GURU" for a Springleaf Prata outlet). Sources: SFA + NEA (data.gov.sg).
@@ -118,6 +126,40 @@ def _mall_postals(records: list[dict]) -> set[str]:
     return postals
 
 
+def _waf_token(url: str) -> str:
+    """Solve SFA's AWS WAF JS challenge in headless Camoucat and return the ``aws-waf-token``
+    cookie. The token isn't bound to the browser's UA, so the stdlib request can reuse it as is.
+    Imported lazily, so only a challenged run pays for the browser."""
+    from camoucat.sync_api import Camoucat
+
+    with Camoucat(headless=True, i_know_what_im_doing=True) as browser:
+        page = browser.new_page()
+        page.goto(url, wait_until="commit", timeout=90_000)
+        for _ in range(120):  # the challenge usually resolves in ~1-4s
+            for c in page.context.cookies():
+                if c["name"] == "aws-waf-token":
+                    return c["value"]
+            page.wait_for_timeout(500)
+    raise RuntimeError("AWS WAF challenge on sfa.gov.sg did not yield an aws-waf-token "
+                       "(served a CAPTCHA instead?)")
+
+
+def _sfa_fetch(url: str, token: str | None = None) -> tuple[str, str, bytes]:
+    """GET the SFA API -> (content type, WAF action header, body)."""
+    headers = {**UA, "Accept": "application/json"}
+    if token:
+        headers["Cookie"] = f"aws-waf-token={token}"
+    with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=120) as resp:
+        ctype = resp.headers.get("Content-Type", "")
+        waf = resp.headers.get("x-amzn-waf-action", "")
+        raw = resp.read()
+    try:
+        raw = gzip.decompress(raw)
+    except (OSError, EOFError):
+        pass
+    return ctype, waf, raw
+
+
 def _sfa_rows() -> tuple[list[dict], set[str]]:
     """One call returns every establishment (address always contains 'Singapore').
 
@@ -127,17 +169,13 @@ def _sfa_rows() -> tuple[list[dict], set[str]]:
     url = "https://www.sfa.gov.sg/api/track-record/search?" + urllib.parse.urlencode(
         {"appl_address": "Singapore"}
     )
-    req = urllib.request.Request(url, headers={**UA, "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=120) as resp:
-        ctype = resp.headers.get("Content-Type", "")
-        raw = resp.read()
-    try:
-        raw = gzip.decompress(raw)
-    except (OSError, EOFError):
-        pass
+    ctype, waf, raw = _sfa_fetch(url)
+    if waf:  # AWS WAF challenge: solve it in a real browser, then retry with the token
+        print(f"  SFA returned a WAF {waf}; solving it in headless Camoucat", flush=True)
+        ctype, waf, raw = _sfa_fetch(url, _waf_token("https://www.sfa.gov.sg/"))
     if "json" not in ctype:
         raise RuntimeError(f"SFA track-record API returned {ctype or 'no content type'}, not JSON "
-                           f"(endpoint moved again?): {raw[:200]!r}")
+                           f"(WAF action {waf or 'none'}; endpoint moved again?): {raw[:200]!r}")
     records = json.loads(raw).get("trackRecords") or []
     if len(records) < 10_000:  # a full dump is ~50k; far fewer means the query/schema changed
         raise RuntimeError(f"SFA track-record API returned only {len(records)} records")
