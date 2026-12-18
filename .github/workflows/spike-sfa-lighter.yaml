@@ -1,0 +1,22 @@
+# TEMPORARY — removed before the PR is opened. Fetch-only check: no OneMap, no writes, no commits.
+name: Spike SFA lighter
+on:
+  push:
+    branches: [perf/sfa-lighter]
+permissions:
+  contents: read
+jobs:
+  sfa:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.2.0
+      - name: Fetch SFA (Chromium installs itself)
+        working-directory: webapp/update
+        run: |
+          uv run --no-project --with 'playwright>=1.50,<2' python -c "
+          import build_food as b
+          rows, postals = b._sfa_rows()
+          print(f'OK: {len(rows)} rows, {len(postals)} postals')
+          assert len(rows) > 5000
+          "
