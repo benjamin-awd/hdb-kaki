@@ -37,6 +37,7 @@ company name (e.g. "APPS GURU" for a Springleaf Prata outlet). Sources: SFA + NE
 from __future__ import annotations
 
 import gzip
+import http.client
 import json
 import re
 import time
@@ -52,6 +53,9 @@ OUT = ROOT / "web" / "public" / "geo" / "food.json"
 # newly-seen postals and this stays a fast, near-instant no-op run to run.
 CACHE = ROOT / "webapp" / "update" / "postal_coords.json"
 UA = {"User-Agent": "Mozilla/5.0 (hdb-kaki build)"}
+# Any sfa.gov.sg path triggers the AWS WAF challenge, so solve it on a ~100-byte page: loading the
+# homepage would pull the whole Next.js site (~75 requests, 1.3 MB) from SFA just to get a cookie.
+WAF_PROBE = "https://www.sfa.gov.sg/robots.txt"
 HAWKER_DATASET = "d_4a086da0a5553be1d89383cd90d07ecd"  # NEA Hawker Centres (GeoJSON)
 
 # SFA has no parent/child field, so we classify by establishment type and collapse per premises
@@ -180,14 +184,29 @@ def _sfa_rows() -> tuple[list[dict], set[str]]:
     url = "https://www.sfa.gov.sg/api/track-record/search?" + urllib.parse.urlencode(
         {"appl_address": "Singapore"}
     )
-    ctype, waf, raw = _sfa_fetch(url)
-    if waf:  # AWS WAF challenge: solve it in a real browser, then retry with the token
-        print(f"  SFA returned a WAF {waf}; solving it in headless Chromium", flush=True)
-        ctype, waf, raw = _sfa_fetch(url, _waf_token("https://www.sfa.gov.sg/"))
-    if "json" not in ctype:
-        raise RuntimeError(f"SFA track-record API returned {ctype or 'no content type'}, not JSON "
-                           f"(WAF action {waf or 'none'}; endpoint moved again?): {raw[:200]!r}")
-    records = json.loads(raw).get("trackRecords") or []
+    # About 1 in 3 uncached responses gets cut short while CloudFront streams ~17 MB from SFA's
+    # origin (no Range support, so no resuming); a cached copy then comes back whole in ~0.1s.
+    # Retrying with a short backoff gets past it, reusing the token (valid for minutes).
+    token, attempts = None, 4
+    for attempt in range(1, attempts + 1):
+        try:
+            ctype, waf, raw = _sfa_fetch(url, token)
+            if waf and token is None:  # AWS WAF challenge: solve it in a real browser, then retry
+                print(f"  SFA returned a WAF {waf}; solving it in headless Chromium", flush=True)
+                token = _waf_token(WAF_PROBE)
+                ctype, waf, raw = _sfa_fetch(url, token)
+            if "json" not in ctype:
+                raise RuntimeError(
+                    f"SFA track-record API returned {ctype or 'no content type'}, not JSON "
+                    f"(WAF action {waf or 'none'}; endpoint moved again?): {raw[:200]!r}")
+            records = json.loads(raw).get("trackRecords") or []
+            break
+        except (http.client.IncompleteRead, json.JSONDecodeError) as e:
+            if attempt == attempts:
+                raise
+            print(f"  SFA response cut short ({type(e).__name__}); retry {attempt}/{attempts - 1}",
+                  flush=True)
+            time.sleep(5 * attempt)
     if len(records) < 10_000:  # a full dump is ~50k; far fewer means the query/schema changed
         raise RuntimeError(f"SFA track-record API returned only {len(records)} records")
 
