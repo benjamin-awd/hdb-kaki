@@ -15,6 +15,10 @@ const {
   description = "Track Singapore's HDB resale market: median prices, PSF trends, and what any flat is really worth.",
   active = '',
 } = Astro.props;
+
+// Public site token, set only for production builds (deploy.yaml), so local dev and PR
+// previews don't count as visits.
+const analyticsToken = import.meta.env.PUBLIC_CF_ANALYTICS_TOKEN;
 ---
 
 <!doctype html>
@@ -35,6 +39,19 @@ const {
     <Font cssVariable="--font-brand" />
     <!-- Per-page <head> extras, e.g. resource preloads. -->
     <slot name="head" />
+    <!-- Cloudflare Web Analytics: cookieless page counts. The beacon drops the query string
+         and hash from URLs before sending, so the ?postal= in Flat Insights links stays
+         private (tests/analytics.spec.ts). -->
+    {
+      analyticsToken && (
+        <script
+          is:inline
+          defer
+          src="https://static.cloudflareinsights.com/beacon.min.js"
+          data-cf-beacon={JSON.stringify({ token: analyticsToken })}
+        />
+      )
+    }
   </head>
   <body>
     <Nav active={active} />

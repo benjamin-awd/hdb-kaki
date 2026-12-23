@@ -26,8 +26,9 @@ leaving with a confident, well-grounded read on the market or on their own flat'
 Everything is computed in the visitor's browser. The resale dataset is downloaded to the device and
 queried locally (parquet via hyparquet), so tools stay fast and private inputs — including the
 visitor's postal code — never leave their machine. Combined with being independent, open source, and
-built directly on official data.gov.sg figures with no accounts, cookies, or analytics, this is a
-stance most neighboring property tools (agent portals, valuation services) could not truthfully copy.
+built directly on official data.gov.sg figures with no accounts, cookies, or ads (just cookieless page
+counts), this is a stance most neighboring property tools (agent portals, valuation services) could
+not truthfully copy.
 
 ## Operating Context
 
