@@ -13,6 +13,8 @@ name: Deploy web
 #      `hdb-kaki` on first run.
 #   2. Add repo secrets: CLOUDFLARE_API_TOKEN (with the "Edit Cloudflare Workers"
 #      permission) and CLOUDFLARE_ACCOUNT_ID.
+#   3. Optional: PUBLIC_CF_ANALYTICS_TOKEN, the site token from Cloudflare Web Analytics.
+#      Without it the site is built with no analytics.
 
 on:
   # Code changes to the site.
@@ -77,6 +79,8 @@ jobs:
         working-directory: web
         env:
           PUBLIC_CARTO_API_KEY: ${{ secrets.PUBLIC_CARTO_API_KEY }}
+          # Left empty for PR previews so they don't count as visits.
+          PUBLIC_CF_ANALYTICS_TOKEN: ${{ github.event_name != 'pull_request' && secrets.PUBLIC_CF_ANALYTICS_TOKEN || '' }}
         run: |
           bun install --frozen-lockfile
           bun run build

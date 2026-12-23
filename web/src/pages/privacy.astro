@@ -4,7 +4,7 @@ import Base from '../layouts/Base.astro';
 
 <Base
   title="Privacy Policy | HDB Kaki"
-  description="How HDB Kaki handles your data: no accounts, no tracking, and the flat details you enter never leave your browser."
+  description="How HDB Kaki handles your data: no accounts, no tracking cookies, and the flat details you enter never leave your browser."
 >
   <section class="hero">
     <div class="wrap">
@@ -13,21 +13,31 @@ import Base from '../layouts/Base.astro';
         Your privacy,<br /><em>by design</em>.
       </h1>
       <p class="lede rise" style="animation-delay:.1s">
-        HDB Kaki is built to work without knowing who you are. There is no account, no tracking, and
-        the flat details you type never leave your device.
+        HDB Kaki is built to work without knowing who you are. There are no accounts, no tracking
+        cookies, and the flat details you type never leave your device.
       </p>
     </div>
   </section>
 
   <main class="wrap pagepad">
     <div class="prose">
-      <p class="updated">Last updated: 20 July 2026</p>
+      <p class="updated">Last updated: 23 December 2026</p>
 
       <h2>What we collect</h2>
       <p>
-        Nothing that identifies you. HDB Kaki has no sign-up, no login, and no advertising or
-        analytics scripts. We do not set cookies to track you across pages or sites, and we do not
-        build a profile of your visits.
+        Nothing that identifies you. HDB Kaki has no sign-up, no login, and no advertising. We do
+        not set cookies to track you across pages or sites, and we do not build a profile of your
+        visits.
+      </p>
+
+      <h2>Visit counts</h2>
+      <p>
+        We use <a href="https://www.cloudflare.com/web-analytics/" rel="noopener" target="_blank"
+          >Cloudflare Web Analytics</a
+        > to see how many people visit and which pages they use. It does not use cookies. It reports the
+        page visited, the page that linked to it, how fast it loaded, and general details such as browser
+        type and country. Anything after the <code>?</code> in the page address, which is where Flat Insights
+        keeps the postal code, is removed in your browser before the report is sent.
       </p>
 
       <h2>Flat details stay on your device</h2>
@@ -46,7 +56,8 @@ import Base from '../layouts/Base.astro';
         technical details such as your IP address and browser type. That handling is governed by
         <a href="https://www.cloudflare.com/privacypolicy/" rel="noopener" target="_blank"
           >Cloudflare's privacy policy</a
-        >. HDB Kaki does not receive, keep, or analyse those logs for any purpose of its own.
+        >. HDB Kaki does not receive, keep, or analyse those logs. The visit counts above are
+        separate.
       </p>
 
       <h2>Third-party data</h2>
