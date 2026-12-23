@@ -96,11 +96,11 @@ jobs:
     name: Refresh ${{ matrix.name }}
 
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
+      - name: Checkout code # zizmor: ignore[artipacked] the last step pushes with this token
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.2.0
+        uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
 
       # Monthly cron drives the slow-moving datasets; the weekly cron drives food only.
       # A manual dispatch refreshes everything. Build and commit are a single step so a
@@ -113,15 +113,21 @@ jobs:
         env:
           ONEMAP_EMAIL: ${{ secrets.ONEMAP_EMAIL }}
           ONEMAP_PASSWORD: ${{ secrets.ONEMAP_PASSWORD }}
+          BUILD: ${{ matrix.run }}
+          DATASET: ${{ matrix.name }}
+          DATA_PATHS: ${{ matrix.paths }}
+          MESSAGE: ${{ matrix.message }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
-          ${{ matrix.run }}
+          bash -e -c "$BUILD"
+          read -ra paths <<< "$DATA_PATHS"
           git config user.name 'GitHub Actions'
           git config user.email 'actions@github.com'
-          if git diff --quiet -- ${{ matrix.paths }}; then
-            echo "${{ matrix.name }} unchanged — nothing to commit."
+          if git diff --quiet -- "${paths[@]}"; then
+            echo "$DATASET unchanged — nothing to commit."
           else
-            git add ${{ matrix.paths }}
-            git commit -m "${{ matrix.message }}"
-            git pull --rebase origin ${{ github.event.repository.default_branch }}
-            git push origin HEAD:${{ github.event.repository.default_branch }}
+            git add "${paths[@]}"
+            git commit -m "$MESSAGE"
+            git pull --rebase origin "$DEFAULT_BRANCH"
+            git push origin "HEAD:$DEFAULT_BRANCH"
           fi
