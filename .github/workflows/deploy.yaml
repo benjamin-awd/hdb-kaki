@@ -52,6 +52,10 @@ jobs:
     runs-on: ubuntu-26.04
     # Skip when chained off a failed ETL run; always run for push / manual.
     if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+    env:
+      # Dependabot and fork PRs can't read the repo secrets, so they build but skip the preview.
+      # Anything other than a PR always tries to deploy, so a missing token still fails there.
+      CAN_DEPLOY: ${{ github.event_name != 'pull_request' || secrets.CLOUDFLARE_API_TOKEN != '' }}
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -87,6 +91,7 @@ jobs:
 
       - name: Deploy to Cloudflare Workers
         id: wrangler
+        if: env.CAN_DEPLOY == 'true'
         uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -98,7 +103,7 @@ jobs:
           command: ${{ github.event_name == 'pull_request' && 'versions upload' || 'deploy' }}
 
       - name: Comment preview URL on PR
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && env.CAN_DEPLOY == 'true'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           # Passed via env (not string-interpolated into the script) so wrangler
