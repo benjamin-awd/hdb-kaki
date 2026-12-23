@@ -29,7 +29,7 @@ on:
       - "webapp/update/emit_web.py"
       - ".github/workflows/deploy.yaml"
   # Fresh data: run after the daily ETL finishes.
-  workflow_run:
+  workflow_run: # zizmor: ignore[dangerous-triggers] only follows Auto-update, which PRs cannot start
     workflows: ["Auto-update"]
     types: [completed]
   workflow_dispatch:
@@ -52,10 +52,12 @@ jobs:
     if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     steps:
       - name: Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.2.0
+        uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
 
       - name: Download latest parquet + metadata from release
         env:
@@ -67,7 +69,9 @@ jobs:
         run: uv run --with polars --with shapely webapp/update/emit_web.py
 
       - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          no-cache: true # this job deploys, so never restore a shared cache
 
       - name: Install and build site
         working-directory: web
@@ -79,7 +83,7 @@ jobs:
 
       - name: Deploy to Cloudflare Workers
         id: wrangler
-        uses: cloudflare/wrangler-action@v4
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -91,7 +95,7 @@ jobs:
 
       - name: Comment preview URL on PR
         if: github.event_name == 'pull_request'
-        uses: actions/github-script@v9
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           # Passed via env (not string-interpolated into the script) so wrangler
           # output can't break the JS or inject code.
